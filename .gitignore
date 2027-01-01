@@ -1,0 +1,15 @@
+# Code only: no session data, records or local state
+*.jsonl
+twin-kb/
+.twin/
+state/
+logs/
+LOG.md
+STATE.md
+PINNED.md
+*.twin-backup-*
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*

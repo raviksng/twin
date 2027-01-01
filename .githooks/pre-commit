@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Block commits that carry session data, records or secrets. Code only in this repository."""
+import os
+import re
+import subprocess
+import sys
+
+ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+sys.path.insert(0, ROOT)
+import twin_common as tc  # noqa: E402
+
+BLOCK_NAMES = re.compile(r"(\.jsonl$|(^|/)(LOG|STATE|PINNED)\.md$|(^|/)twin-kb/|(^|/)\.twin/|\.twin-backup-|(^|/)\.env)")
+files = subprocess.run(["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
+                       capture_output=True, text=True).stdout.split()
+problems = []
+for f in files:
+    if BLOCK_NAMES.search(f):
+        problems.append("%s: session data or local state does not belong in this repository" % f)
+        continue
+    blob = subprocess.run(["git", "show", ":" + f], capture_output=True).stdout
+    try:
+        text = blob.decode("utf-8")
+    except UnicodeDecodeError:
+        continue
+    if f.startswith("tests/"):
+        # synthetic secrets are part of the masking tests
+        continue
+    for i, line in enumerate(text.splitlines(), 1):
+        if tc.mask(line) != line and "re.compile" not in line:
+            problems.append("%s:%d: looks like a secret" % (f, i))
+if problems:
+    sys.stderr.write("pre-commit blocked:\n  " + "\n  ".join(problems) + "\n")
+    sys.exit(1)
